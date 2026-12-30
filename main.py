@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import ForeignKey, Numeric, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -100,6 +101,13 @@ class NoteIn(BaseModel):
 
 
 app = FastAPI(title="Payment Follow-up System")
+# Allow the React app (a different address) to call this API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 def get_db():
