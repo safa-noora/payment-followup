@@ -42,6 +42,16 @@ class Payment(Base):
     paid_on: Mapped[date]
 
 
+class Note(Base):
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    text: Mapped[str] = mapped_column(String(500))
+    contacted_on: Mapped[date]
+    promised_date: Mapped[date | None]
+    promised_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+
+
 Base.metadata.create_all(engine)
 
 
@@ -70,6 +80,23 @@ class PaymentIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     paid_on: date
     save_extra_as_advance: bool = False
+
+
+class NoteIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    contacted_on: date
+    promised_date: date | None = None
+    promised_amount: Decimal | None = Field(
+        default=None, gt=0, max_digits=12, decimal_places=2
+    )
+
+    @model_validator(mode="after")
+    def check_promise(self):
+        if (self.promised_date is None) != (self.promised_amount is None):
+            raise ValueError("Give both promised_date and promised_amount, or neither")
+        if self.promised_date and self.promised_date < self.contacted_on:
+            raise ValueError("promised_date cannot be before contacted_on")
+        return self
 
 
 app = FastAPI(title="Payment Follow-up System")
@@ -152,6 +179,8 @@ def delete_invoice(item_id: int, db: Session = Depends(get_db)):
     invoice = find(db, Invoice, item_id)
     if get_payments(db, item_id):
         raise HTTPException(409, "Invoice has payments, so cannot be deleted")
+    for note in get_notes(db, item_id):
+        db.delete(note)
     db.delete(invoice)
     db.commit()
 
@@ -215,6 +244,39 @@ def delete_payment(item_id: int, db: Session = Depends(get_db)):
     db.commit()
 
 
+# ---------- Call notes and promises ----------
+def get_notes(db, invoice_id):
+    query = select(Note).where(Note.invoice_id == invoice_id)
+    return db.scalars(query.order_by(Note.contacted_on, Note.id)).all()
+
+
+def promise_status(db, invoice_id):
+    promises = [n for n in get_notes(db, invoice_id) if n.promised_date]
+    if not promises:
+        return "No promise"
+    latest = promises[-1]
+    paid = sum(
+        p.amount
+        for p in get_payments(db, invoice_id)
+        if latest.contacted_on <= p.paid_on <= latest.promised_date
+    )
+    if paid >= latest.promised_amount:
+        return "Kept"
+    return "Broken" if date.today() > latest.promised_date else "Waiting"
+
+
+@app.post("/invoices/{item_id}/notes", status_code=201)
+def add_note(item_id: int, data: NoteIn, db: Session = Depends(get_db)):
+    find(db, Invoice, item_id)
+    return save(db, Note(invoice_id=item_id), data)
+
+
+@app.get("/invoices/{item_id}/notes")
+def list_notes(item_id: int, db: Session = Depends(get_db)):
+    find(db, Invoice, item_id)
+    return get_notes(db, item_id)
+
+
 # ---------- Follow-up list ----------
 @app.get("/follow-ups")
 def follow_ups(db: Session = Depends(get_db)):
@@ -233,8 +295,9 @@ def follow_ups(db: Session = Depends(get_db)):
                 "balance": info["balance"],
                 "days_overdue": days,
                 "score": info["balance"] * days,
+                "promise": promise_status(db, invoice.id),
             }
         )
-    # Highest score first: large amounts that are very late
-    rows.sort(key=lambda row: row["score"], reverse=True)
+    # Broken promises first, then the highest score
+    rows.sort(key=lambda r: (r["promise"] == "Broken", r["score"]), reverse=True)
     return rows
