@@ -34,6 +34,14 @@ class Invoice(Base):
     due_date: Mapped[date]
 
 
+class Payment(Base):
+    __tablename__ = "payments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    paid_on: Mapped[date]
+
+
 Base.metadata.create_all(engine)
 
 
@@ -56,6 +64,12 @@ class InvoiceIn(BaseModel):
         if self.due_date < self.issue_date:
             raise ValueError("due_date cannot be before issue_date")
         return self
+
+
+class PaymentIn(BaseModel):
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    paid_on: date
+    save_extra_as_advance: bool = False
 
 
 app = FastAPI(title="Payment Follow-up System")
@@ -135,5 +149,67 @@ def edit_invoice(item_id: int, data: InvoiceIn, db: Session = Depends(get_db)):
 
 @app.delete("/invoices/{item_id}", status_code=204)
 def delete_invoice(item_id: int, db: Session = Depends(get_db)):
-    db.delete(find(db, Invoice, item_id))
+    invoice = find(db, Invoice, item_id)
+    if get_payments(db, item_id):
+        raise HTTPException(409, "Invoice has payments, so cannot be deleted")
+    db.delete(invoice)
+    db.commit()
+
+
+# ---------- Payments ----------
+def get_payments(db, invoice_id):
+    return db.scalars(select(Payment).where(Payment.invoice_id == invoice_id)).all()
+
+
+def summary(db, invoice):
+    paid = sum((p.amount for p in get_payments(db, invoice.id)), Decimal(0))
+    balance = max(invoice.amount - paid, Decimal(0))
+    if balance == 0:
+        status = "Paid"
+    elif paid > 0:
+        status = "Partly paid"
+    else:
+        status = "Unpaid"
+    return {
+        "invoice": invoice.number,
+        "amount": invoice.amount,
+        "paid": paid,
+        "balance": balance,
+        "advance": max(paid - invoice.amount, Decimal(0)),
+        "status": status,
+        "overdue": balance > 0 and date.today() > invoice.due_date,
+    }
+
+
+@app.post("/invoices/{item_id}/payments", status_code=201)
+def add_payment(item_id: int, data: PaymentIn, db: Session = Depends(get_db)):
+    invoice = find(db, Invoice, item_id)
+    balance = summary(db, invoice)["balance"]
+    extra = data.amount - balance
+    if extra > 0 and not data.save_extra_as_advance:
+        raise HTTPException(
+            409,
+            f"This is {extra:.2f} more than the balance of {balance:.2f}. "
+            "To keep the extra as an advance, send again with "
+            "save_extra_as_advance set to true.",
+        )
+    db.add(Payment(invoice_id=item_id, amount=data.amount, paid_on=data.paid_on))
+    db.commit()
+    return summary(db, invoice)
+
+
+@app.get("/invoices/{item_id}/summary")
+def invoice_summary(item_id: int, db: Session = Depends(get_db)):
+    return summary(db, find(db, Invoice, item_id))
+
+
+@app.get("/invoices/{item_id}/payments")
+def list_payments(item_id: int, db: Session = Depends(get_db)):
+    find(db, Invoice, item_id)
+    return get_payments(db, item_id)
+
+
+@app.delete("/payments/{item_id}", status_code=204)
+def delete_payment(item_id: int, db: Session = Depends(get_db)):
+    db.delete(find(db, Payment, item_id))
     db.commit()
