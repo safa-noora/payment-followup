@@ -213,3 +213,28 @@ def list_payments(item_id: int, db: Session = Depends(get_db)):
 def delete_payment(item_id: int, db: Session = Depends(get_db)):
     db.delete(find(db, Payment, item_id))
     db.commit()
+
+
+# ---------- Follow-up list ----------
+@app.get("/follow-ups")
+def follow_ups(db: Session = Depends(get_db)):
+    rows = []
+    for invoice in db.scalars(select(Invoice)).all():
+        info = summary(db, invoice)
+        if not info["overdue"]:
+            continue
+        customer = db.get(Customer, invoice.customer_id)
+        days = (date.today() - invoice.due_date).days
+        rows.append(
+            {
+                "customer": customer.name,
+                "phone": customer.phone,
+                "invoice": invoice.number,
+                "balance": info["balance"],
+                "days_overdue": days,
+                "score": info["balance"] * days,
+            }
+        )
+    # Highest score first: large amounts that are very late
+    rows.sort(key=lambda row: row["score"], reverse=True)
+    return rows
