@@ -299,6 +299,7 @@ def follow_ups(db: Session = Depends(get_db)):
             {
                 "customer": customer.name,
                 "phone": customer.phone,
+                "id": invoice.id,
                 "invoice": invoice.number,
                 "balance": info["balance"],
                 "days_overdue": days,

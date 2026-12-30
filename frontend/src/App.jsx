@@ -2,13 +2,71 @@ import { useEffect, useState } from "react";
 
 const API = "http://127.0.0.1:8000";
 const money = (n) => Number(n).toLocaleString("en-IN");
+// Today's date on this computer, as YYYY-MM-DD
+const today = () => new Date().toLocaleDateString("en-CA");
+
+function PaymentForm({ row, onSaved, onCancel }) {
+  const [amount, setAmount] = useState("");
+  const [paidOn, setPaidOn] = useState(today());
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function send(saveExtra) {
+    const res = await fetch(`${API}/invoices/${row.id}/payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount, paid_on: paidOn, save_extra_as_advance: saveExtra }),
+    });
+    return { res, data: await res.json() };
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSaving(true); // disables the button, so a double click cannot save twice
+    setMessage("");
+    try {
+      let { res, data } = await send(false);
+      // 409 means the amount is more than the balance
+      if (res.status === 409) {
+        const extra = money(Number(amount) - Number(row.balance));
+        if (!window.confirm(`This is ${extra} more than the balance. Keep it as an advance?`)) return;
+        ({ res, data } = await send(true));
+      }
+      if (!res.ok) return setMessage("Not saved. Check the amount and date.");
+      onSaved();
+    } catch {
+      setMessage("Could not reach the backend. Check the list before trying again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <h2>Payment for {row.invoice}</h2>
+      <label>
+        Amount
+        <input type="number" min="0.01" step="0.01" required autoFocus
+          value={amount} onChange={(e) => setAmount(e.target.value)} />
+      </label>
+      <label>
+        Date
+        <input type="date" required max={today()}
+          value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+      </label>
+      <button disabled={saving}>{saving ? "Saving…" : "Save payment"}</button>
+      <button type="button" onClick={onCancel}>Cancel</button>
+      {message && <p role="alert">{message}</p>}
+    </form>
+  );
+}
 
 export default function App() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
+  const [selected, setSelected] = useState(null); // invoice being paid
 
-  // Runs once when the page opens
-  useEffect(() => {
+  function loadRows() {
     fetch(`${API}/follow-ups`)
       .then((res) => {
         if (!res.ok) throw new Error();
@@ -18,7 +76,10 @@ export default function App() {
       .catch(() =>
         setError("Could not load the list. Check that the backend is running, then refresh.")
       );
-  }, []);
+  }
+
+  // Runs once when the page opens
+  useEffect(loadRows, []);
 
   const total = (rows || []).reduce((sum, r) => sum + Number(r.balance), 0);
 
@@ -42,6 +103,7 @@ export default function App() {
                   <th className="num">Balance</th>
                   <th className="num">Days late</th>
                   <th>Promise</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -54,13 +116,27 @@ export default function App() {
                     <td>{r.invoice}</td>
                     <td className="num">{money(r.balance)}</td>
                     <td className="num">{r.days_overdue}</td>
-                    <td>{r.promise}</td>
+                    <td className="promise">{r.promise}</td>
+                    <td>
+                      <button onClick={() => setSelected(r)}>Record payment</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </>
+      )}
+      {selected && (
+        <PaymentForm
+          key={selected.id}
+          row={selected}
+          onCancel={() => setSelected(null)}
+          onSaved={() => {
+            setSelected(null);
+            loadRows();
+          }}
+        />
       )}
     </main>
   );

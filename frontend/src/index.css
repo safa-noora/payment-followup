@@ -15,4 +15,11 @@ th { font-weight: 600; border-bottom: 2px solid #17252f; }
 small { display: block; color: #5b6b76; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .broken td:first-child { box-shadow: inset 4px 0 #b3261e; }
-.broken td:last-child { color: #b3261e; font-weight: 600; }
+.broken .promise { color: #b3261e; font-weight: 600; }
+button, input { font: inherit; padding: 6px 10px; }
+button { cursor: pointer; }
+form { margin-top: 24px; }
+form h2 { font-size: 1.1rem; }
+label { display: inline-block; margin: 0 12px 8px 0; }
+label input { display: block; }
+form button { margin-right: 8px; }
