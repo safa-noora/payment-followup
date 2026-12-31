@@ -23,3 +23,4 @@ form h2 { font-size: 1.1rem; }
 label { display: inline-block; margin: 0 12px 8px 0; }
 label input { display: block; }
 form button { margin-right: 8px; }
+select { font: inherit; padding: 6px 10px; display: block; }

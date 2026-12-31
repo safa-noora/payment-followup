@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import AddForms from "./AddForms";
+import Notes from "./Notes";
 
 const API = "http://127.0.0.1:8000";
 const money = (n) => Number(n).toLocaleString("en-IN");
@@ -65,6 +67,7 @@ export default function App() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null); // invoice being paid
+  const [noteRow, setNoteRow] = useState(null); // invoice whose notes are open
 
   function loadRows() {
     fetch(`${API}/follow-ups`)
@@ -118,7 +121,8 @@ export default function App() {
                     <td className="num">{r.days_overdue}</td>
                     <td className="promise">{r.promise}</td>
                     <td>
-                      <button onClick={() => setSelected(r)}>Record payment</button>
+                      <button onClick={() => setSelected(r)}>Record payment</button>{" "}
+                      <button onClick={() => setNoteRow(r)}>Notes</button>
                     </td>
                   </tr>
                 ))}
@@ -138,6 +142,15 @@ export default function App() {
           }}
         />
       )}
+      {noteRow && (
+        <Notes
+          key={noteRow.id}
+          row={noteRow}
+          onSaved={loadRows}
+          onClose={() => setNoteRow(null)}
+        />
+      )}
+      <AddForms onSaved={loadRows} />
     </main>
   );
 }
