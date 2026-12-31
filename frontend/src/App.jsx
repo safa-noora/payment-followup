@@ -69,7 +69,14 @@ export default function App() {
   const [selected, setSelected] = useState(null); // invoice being paid
   const [noteRow, setNoteRow] = useState(null); // invoice whose notes are open
 
+  const [tab, setTab] = useState("list");
+  const [totals, setTotals] = useState(null);
+
   function loadRows() {
+    fetch(`${API}/dashboard`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setTotals)
+      .catch(() => setTotals(null));
     fetch(`${API}/follow-ups`)
       .then((res) => {
         if (!res.ok) throw new Error();
@@ -84,19 +91,37 @@ export default function App() {
   // Runs once when the page opens
   useEffect(loadRows, []);
 
-  const total = (rows || []).reduce((sum, r) => sum + Number(r.balance), 0);
-
   return (
-    <main>
+    <>
+      <header>
+        <strong>Payment Follow-up</strong>
+        <nav>
+          <button aria-pressed={tab === "list"} onClick={() => setTab("list")}>Follow-ups</button>
+          <button aria-pressed={tab === "add"} onClick={() => setTab("add")}>Add new</button>
+        </nav>
+      </header>
+      <main>
+      {tab === "add" && (
+        <>
+          <h1>Add new</h1>
+          <AddForms onSaved={loadRows} />
+        </>
+      )}
+      {tab === "list" && (
+        <>
       <h1>Who to follow up</h1>
+      {totals && (
+        <dl>
+          <div><dt>Total pending</dt><dd>{money(totals.pending)}</dd></div>
+          <div><dt>Overdue</dt><dd>{money(totals.overdue)}</dd></div>
+          <div className={totals.broken ? "alert" : ""}><dt>Broken promises</dt><dd>{totals.broken}</dd></div>
+        </dl>
+      )}
       {error && <p role="alert">{error}</p>}
       {!error && !rows && <p>Loading…</p>}
       {rows && rows.length === 0 && <p>No overdue invoices.</p>}
       {rows && rows.length > 0 && (
         <>
-          <p>
-            <strong>{money(total)}</strong> overdue
-          </p>
           <div className="scroll">
             <table>
               <thead>
@@ -150,7 +175,9 @@ export default function App() {
           onClose={() => setNoteRow(null)}
         />
       )}
-      <AddForms onSaved={loadRows} />
-    </main>
+        </>
+      )}
+      </main>
+    </>
   );
 }

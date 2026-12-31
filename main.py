@@ -310,3 +310,18 @@ def follow_ups(db: Session = Depends(get_db)):
     # Broken promises first, then the highest score
     rows.sort(key=lambda r: (r["promise"] == "Broken", r["score"]), reverse=True)
     return rows
+
+
+# ---------- Dashboard totals ----------
+@app.get("/dashboard")
+def dashboard(db: Session = Depends(get_db)):
+    pending = overdue = Decimal(0)
+    broken = 0
+    for invoice in db.scalars(select(Invoice)).all():
+        info = summary(db, invoice)
+        pending += info["balance"]
+        if info["overdue"]:
+            overdue += info["balance"]
+            if promise_status(db, invoice.id) == "Broken":
+                broken += 1
+    return {"pending": pending, "overdue": overdue, "broken": broken}

@@ -24,3 +24,11 @@ label { display: inline-block; margin: 0 12px 8px 0; }
 label input { display: block; }
 form button { margin-right: 8px; }
 select { font: inherit; padding: 6px 10px; display: block; }
+header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 24px; background: #17252f; color: #fff; }
+nav button { background: none; border: 0; border-bottom: 2px solid transparent; color: #fff; }
+nav button[aria-pressed="true"] { border-bottom-color: #fff; }
+dl { display: flex; flex-wrap: wrap; gap: 12px; }
+dl div { flex: 1 1 180px; padding: 16px; background: #fff; border: 1px solid #d5dee4; border-radius: 8px; }
+dt { color: #5b6b76; }
+dd { margin: 4px 0 0; font-size: 1.6rem; font-weight: 600; }
+.alert dd { color: #b3261e; }
