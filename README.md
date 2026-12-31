@@ -3,7 +3,7 @@
 A web app that shows a business who owes money, how late they are and whom to contact first.
 
 **Live demo:** https://payment-followup-rosy.vercel.app
-**Demo login:** username `demo`, password `1234`
+**Demo login:** username `demo`, password `12345678`
 
 The first request can take about a minute, because the free server sleeps when idle. All data is made up.
 
@@ -26,8 +26,6 @@ React (Vite), FastAPI, SQLAlchemy, PostgreSQL (SQLite locally). Hosted on Vercel
 - Money uses `Decimal` to avoid rounding errors.
 - Business rules live in the backend; the screen shows the results.
 
-## How I used AI
-I built this with Claude, which wrote most of the code. I chose the project and features, ran and tested each stage, and deployed it. Testing showed that a double click could save a payment twice, so the Save button is now disabled while saving.
 
 ## Run locally
 Backend:
