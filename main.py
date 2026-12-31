@@ -1,9 +1,13 @@
+import hashlib
 import os
-from datetime import date
+import secrets
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import Depends, FastAPI, HTTPException
+import jwt
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import ForeignKey, Numeric, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
@@ -53,7 +57,42 @@ class Note(Base):
     promised_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    password_hash: Mapped[str] = mapped_column(String(128))
+
+
 Base.metadata.create_all(engine)
+
+# Signs login tokens. Without SECRET_KEY set, a restart logs everyone out.
+SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+bearer = HTTPBearer(auto_error=False)
+
+
+def hash_password(password, salt):
+    # Passwords are never stored, only this one-way hash
+    return hashlib.scrypt(
+        password.encode(), salt=bytes.fromhex(salt), n=2**14, r=8, p=1
+    ).hex()
+
+
+def require_login(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+):
+    if request.url.path == "/login":
+        return
+    try:
+        jwt.decode(
+            credentials.credentials if credentials else "",
+            SECRET_KEY,
+            algorithms=["HS256"],
+        )
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Please log in")
 
 
 # ---------- Input validation ----------
@@ -100,7 +139,7 @@ class NoteIn(BaseModel):
         return self
 
 
-app = FastAPI(title="Payment Follow-up System")
+app = FastAPI(title="Payment Follow-up System", dependencies=[Depends(require_login)])
 # Allow the React app (a different address) to call this API
 app.add_middleware(
     CORSMiddleware,
@@ -136,6 +175,24 @@ def check_invoice(db, data, current_id=None):
     other = db.scalar(select(Invoice).where(Invoice.number == data.number))
     if other and other.id != current_id:
         raise HTTPException(409, "Invoice number already exists")
+
+
+# ---------- Login ----------
+class LoginIn(BaseModel):
+    username: str = Field(max_length=50)
+    password: str = Field(max_length=100)
+
+
+@app.post("/login")
+def login(data: LoginIn, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.username == data.username))
+    if not user or not secrets.compare_digest(
+        hash_password(data.password, user.salt), user.password_hash
+    ):
+        raise HTTPException(401, "Wrong username or password")
+    expires = datetime.now(timezone.utc) + timedelta(hours=8)
+    token = jwt.encode({"sub": user.username, "exp": expires}, SECRET_KEY, "HS256")
+    return {"token": token}
 
 
 # ---------- Customers ----------

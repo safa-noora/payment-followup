@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "./auth";
 
 const API = "http://127.0.0.1:8000";
 
@@ -14,7 +15,7 @@ function SimpleForm({ title, path, button, onSaved, children }) {
     setSaving(true);
     setMessage("");
     try {
-      const res = await fetch(`${API}${path}`, {
+      const res = await api(`${API}${path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -50,7 +51,7 @@ export default function AddForms({ onSaved }) {
   const [customers, setCustomers] = useState([]);
 
   function loadCustomers() {
-    fetch(`${API}/customers`)
+    api(`${API}/customers`)
       .then((res) => res.json())
       .then(setCustomers)
       .catch(() => {});

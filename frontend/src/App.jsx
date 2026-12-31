@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api, Login } from "./auth";
 import AddForms from "./AddForms";
 import Notes from "./Notes";
 
@@ -14,7 +15,7 @@ function PaymentForm({ row, onSaved, onCancel }) {
   const [saving, setSaving] = useState(false);
 
   async function send(saveExtra) {
-    const res = await fetch(`${API}/invoices/${row.id}/payments`, {
+    const res = await api(`${API}/invoices/${row.id}/payments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ amount, paid_on: paidOn, save_extra_as_advance: saveExtra }),
@@ -64,6 +65,11 @@ function PaymentForm({ row, onSaved, onCancel }) {
 }
 
 export default function App() {
+  const [loggedIn, setLoggedIn] = useState(() => !!sessionStorage.getItem("token"));
+  return loggedIn ? <Dashboard /> : <Login onLogin={() => setLoggedIn(true)} />;
+}
+
+function Dashboard() {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null); // invoice being paid
@@ -73,11 +79,11 @@ export default function App() {
   const [totals, setTotals] = useState(null);
 
   function loadRows() {
-    fetch(`${API}/dashboard`)
+    api(`${API}/dashboard`)
       .then((res) => (res.ok ? res.json() : null))
       .then(setTotals)
       .catch(() => setTotals(null));
-    fetch(`${API}/follow-ups`)
+    api(`${API}/follow-ups`)
       .then((res) => {
         if (!res.ok) throw new Error();
         return res.json();
@@ -98,6 +104,14 @@ export default function App() {
         <nav>
           <button aria-pressed={tab === "list"} onClick={() => setTab("list")}>Follow-ups</button>
           <button aria-pressed={tab === "add"} onClick={() => setTab("add")}>Add new</button>
+          <button
+            onClick={() => {
+              sessionStorage.removeItem("token");
+              window.location.reload();
+            }}
+          >
+            Log out
+          </button>
         </nav>
       </header>
       <main>

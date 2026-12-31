@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "./auth";
 
 const API = "http://127.0.0.1:8000";
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -10,7 +11,7 @@ export default function Notes({ row, onSaved, onClose }) {
   const url = `${API}/invoices/${row.id}/notes`;
 
   function loadNotes() {
-    fetch(url)
+    api(url)
       .then((res) => res.json())
       .then(setNotes)
       .catch(() => setMessage("Could not load earlier notes."));
@@ -27,7 +28,7 @@ export default function Notes({ row, onSaved, onClose }) {
     setSaving(true);
     setMessage("");
     try {
-      const res = await fetch(url, {
+      const res = await api(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
