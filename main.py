@@ -12,8 +12,10 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import ForeignKey, Numeric, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-# SQLite for now; set DATABASE_URL to switch to PostgreSQL later
-engine = create_engine(os.getenv("DATABASE_URL", "sqlite:///app.db"))
+# SQLite on your computer; DATABASE_URL points to PostgreSQL when online
+url = os.getenv("DATABASE_URL", "sqlite:///app.db")
+url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+engine = create_engine(url, pool_pre_ping=True)
 
 
 # ---------- Database tables ----------
@@ -143,7 +145,7 @@ app = FastAPI(title="Payment Follow-up System", dependencies=[Depends(require_lo
 # Allow the React app (a different address) to call this API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[os.getenv("FRONTEND_URL", "http://localhost:5173")],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -246,6 +248,7 @@ def delete_invoice(item_id: int, db: Session = Depends(get_db)):
         raise HTTPException(409, "Invoice has payments, so cannot be deleted")
     for note in get_notes(db, item_id):
         db.delete(note)
+    db.flush()  # remove notes first, PostgreSQL checks this
     db.delete(invoice)
     db.commit()
 

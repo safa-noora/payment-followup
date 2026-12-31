@@ -3,7 +3,7 @@ import { api, Login } from "./auth";
 import AddForms from "./AddForms";
 import Notes from "./Notes";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 const money = (n) => Number(n).toLocaleString("en-IN");
 // Today's date on this computer, as YYYY-MM-DD
 const today = () => new Date().toLocaleDateString("en-CA");

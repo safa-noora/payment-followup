@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./auth";
 
-const API = "http://127.0.0.1:8000";
+const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 // One reusable form: it sends its fields to the given address
 function SimpleForm({ title, path, button, onSaved, children }) {
